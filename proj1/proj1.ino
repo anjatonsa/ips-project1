@@ -1,5 +1,4 @@
 #define EIDSP_QUANTIZE_FILTERBANK   0 
- 
 #define EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW 4 
  
 #include <PDM.h> 
@@ -7,7 +6,7 @@
 #include <string.h> 
 #include <Arduino_APDS9960.h> 
  
-/** Audio buffers, pointers and selectors */ 
+/* Audio buffers, pointers and selectors */ 
 typedef struct { 
     signed short *buffers[2]; 
     unsigned char buf_select; 
@@ -19,26 +18,21 @@ typedef struct {
 static inference_t inference; 
 static bool record_ready = false; 
 static signed short *sampleBuffer; 
-static bool debug_nn = false; // Set this to true to see e.g. features generated from the raw signal 
+static bool debug_nn = false;  
 static int print_results = -(EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW); 
 bool blinking = false; 
 bool ledState = false; 
 unsigned long lastBlinkTime = 0; 
 const unsigned long blinkInterval = 500; 
-const int LIGHT_THRESHOLD = 120; // adjust experimentally 
+const int LIGHT_THRESHOLD = 120; 
  
-/** 
- * @brief      Arduino setup function 
- */ 
+
 void setup() 
 { 
-    // put your setup code here, to run once: 
     Serial.begin(115200); 
-    // comment out the below line to cancel the wait for USB connection (needed for native USB) 
     while (!Serial); 
-    Serial.println("Edge Impulse Inferencing Demo"); 
+    Serial.println("Waiting for serial connection..."); 
  
-    // summary of inferencing settings (from model_metadata.h) 
     ei_printf("Inferencing settings:\n"); 
     ei_printf("\tInterval: %.2f ms.\n", (float)EI_CLASSIFIER_INTERVAL_MS); 
     ei_printf("\tFrame size: %d\n", EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE); 
@@ -62,12 +56,10 @@ void setup()
     } 
 } 
  
-/** 
- * @brief      Arduino main function. Runs the inferencing loop. 
- */ 
+
 void loop() 
 { 
-    // Blink blue LED when active 
+    // Blue LED is blinking when system is active 
     if (blinking) { 
         if (millis() - lastBlinkTime >= blinkInterval) { 
             lastBlinkTime = millis(); 
@@ -75,10 +67,10 @@ void loop()
             ledState = !ledState; 
  
             if (ledState) { 
-                digitalWrite(LEDB, LOW);   // ON 
+                digitalWrite(LEDB, LOW);    
             } 
             else { 
-                digitalWrite(LEDB, HIGH);  // OFF 
+                digitalWrite(LEDB, HIGH);  
             } 
         } 
     } 
@@ -90,14 +82,14 @@ void loop()
  
             APDS.readColor(r, g, b); 
  
-            // Simple brightness estimate 
+            // brightness estimate 
             light = (r + g + b) / 3; 
  
             if (light > LIGHT_THRESHOLD) { 
-                digitalWrite(LEDR, LOW);   // red ON 
+                digitalWrite(LEDR, LOW);    
             } 
             else { 
-                digitalWrite(LEDR, HIGH);  // red OFF 
+                digitalWrite(LEDR, HIGH);   
             } 
  
             Serial.print("Light: "); 
@@ -126,7 +118,6 @@ void loop()
     } 
  
     if (++print_results >= (EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW)) { 
-        // print the predictions 
         ei_printf("Predictions "); 
         ei_printf("(DSP: %d ms., Classification: %d ms., Anomaly: %d ms.)", 
             result.timing.dsp, result.timing.classification, result.timing.anomaly); 
@@ -149,8 +140,8 @@ void loop()
                 if (strcmp(label, "Finish") == 0) { 
                     blinking = false; 
                     ledState = false; 
-                    digitalWrite(LEDB, HIGH); // LED OFF 
-                    digitalWrite(LEDR, HIGH); // red OFF 
+                    digitalWrite(LEDB, HIGH);  
+                    digitalWrite(LEDR, HIGH);  
                     Serial.println("FINISH command detected"); 
                 } 
             } 
@@ -163,10 +154,7 @@ void loop()
     } 
 } 
  
-/** 
- * @brief      PDM buffer full callback 
- *             Get data and call audio thread callback 
- */ 
+
 static void pdm_data_ready_inference_callback(void) 
 { 
     int bytesAvailable = PDM.available(); 
@@ -187,13 +175,7 @@ static void pdm_data_ready_inference_callback(void)
     } 
 } 
  
-/** 
- * @brief      Init inferencing struct and setup/start PDM 
- * 
- * @param[in]  n_samples  The n samples 
- * 
- * @return     { description_of_the_return_value } 
- */ 
+
 static bool microphone_inference_start(uint32_t n_samples) 
 { 
     inference.buffers[0] = (signed short *)malloc(n_samples * sizeof(signed short)); 
@@ -222,19 +204,14 @@ static bool microphone_inference_start(uint32_t n_samples)
     inference.n_samples = n_samples; 
     inference.buf_ready = 0; 
  
-    // configure the data receive callback 
     PDM.onReceive(&pdm_data_ready_inference_callback); 
  
     PDM.setBufferSize((n_samples >> 1) * sizeof(int16_t)); 
- 
-    // initialize PDM with: 
-    // - one channel (mono mode) 
-    // - a 16 kHz sample rate 
+  
     if (!PDM.begin(1, EI_CLASSIFIER_FREQUENCY)) { 
         ei_printf("Failed to start PDM!"); 
     } 
  
-    // set the gain, defaults to 20 
     PDM.setGain(127); 
  
     record_ready = true; 
@@ -242,11 +219,7 @@ static bool microphone_inference_start(uint32_t n_samples)
     return true; 
 } 
  
-/** 
- * @brief      Wait on new data 
- * 
- * @return     True when finished 
- */ 
+
 static bool microphone_inference_record(void) 
 { 
     bool ret = true; 
@@ -266,10 +239,8 @@ static bool microphone_inference_record(void)
  
     return ret; 
 } 
- 
-/** 
- * Get raw audio signal data 
- */ 
+
+
 static int microphone_audio_signal_get_data(size_t offset, size_t length, float *out_ptr) 
 { 
     numpy::int16_to_float(&inference.buffers[inference.buf_select ^ 1][offset], out_ptr, length); 
@@ -277,9 +248,7 @@ static int microphone_audio_signal_get_data(size_t offset, size_t length, float 
     return 0; 
 } 
  
-/** 
- * @brief      Stop PDM and release buffers 
- */ 
+
 static void microphone_inference_end(void) 
 { 
     PDM.end(); 
